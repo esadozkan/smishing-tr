@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Yayınlanmayan veri: ham şikayetler, cache, dış koleksiyonlar, ara çıktılar
+data/raw/
+data/external/
+data/interim/
+
+# Büyük model dosyaları (HF Hub'a yüklenir)
+models/berturk/
+
+# arşiv dosyaları
+*.tgz

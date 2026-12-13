@@ -1,0 +1,33 @@
+name: 📩 Dolandırıcı SMS bağışla
+description: Aldığın smishing (oltalama) SMS'ini veri setine ekle
+title: "[SMS] "
+labels: ["sms-bagisi"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Teşekkürler! Lütfen **adını, telefon numaranı, TC kimlik no, IBAN gibi kişisel bilgilerini sil** ya da `<AD>`, `<TELEFON>` gibi yaz.
+        Linki silmene gerek yok ama **tıklama**.
+  - type: textarea
+    id: sms
+    attributes:
+      label: SMS metni
+      description: Mesajı olduğu gibi yapıştır (kişisel bilgileri çıkararak).
+    validations:
+      required: true
+  - type: dropdown
+    id: kategori
+    attributes:
+      label: Tür
+      options: [kargo, e-devlet, banka, vergi, ödül/hediye, fatura, diğer]
+  - type: input
+    id: tarih
+    attributes:
+      label: Yaklaşık tarih (ay/yıl)
+  - type: checkboxes
+    id: onay
+    attributes:
+      label: Onay
+      options:
+        - label: Mesajdaki kişisel bilgileri çıkardım ve bu metnin açık veri setinde (CC BY-NC 4.0) yayınlanmasına izin veriyorum.
+          required: true
