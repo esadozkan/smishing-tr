@@ -21,9 +21,18 @@ Türkçe bir SMS'i `smishing` veya `normal` olarak sınıflandırır.
 | Model | Smishing P | Smishing R | Smishing F1 | Normal F1 | Gerçek-veri F1 |
 |---|---|---|---|---|---|
 | TF-IDF + LogReg (eşik 0.4) | 0.977 | 0.977 | 0.977 | 0.965 | 0.974 |
-| berturk | *Colab notebook ile* | | | | |
+| BERTurk (ince ayar, 3 epoch) | 0.980 | 0.967 | 0.973 | 0.961 | 0.970 |
 
-Skor yüksek görünüyor çünkü gerçek smishing'in büyük kısmı birbirine benzeyen sahte hukuk bürosu mesajları. Daha zor dilimlerde (`scripts/leak_check.py`): eğitimdeki hiçbir mesaja çok benzemeyen test örneklerinde **F1 0.88**, hukuk dışı mesajlarda **F1 0.85**. Gerçek hayattaki başarıyı bu ikinci sayılar daha iyi anlatır.
+Genel skorda iki model neredeyse aynı.
+
+Skor yüksek görünüyor çünkü gerçek smishing'in büyük kısmı birbirine benzeyen sahte hukuk bürosu mesajları. Daha zor dilimlerde (`scripts/leak_check.py`): eğitimdeki hiçbir mesaja çok benzemeyen test örneklerinde ve hukuk dışı mesajlarda skorlar düşüyor:
+
+| Dilim | TF-IDF + LogReg | BERTurk |
+|---|---|---|
+| Benzemeyen örnekler (167) | 0.88 | 0.87 |
+| Hukuk dışı (215) | 0.85 | 0.83 |
+
+Gerçek hayattaki başarıyı bu sayılar daha iyi anlatır. İki model burada da yakın, ama farklı yerlerde hata yapıyor: örneğin "PTT: adresinizi güncelleyin + link" tarzı kargo oltalamasını temel model kaçırırken BERTurk %99,8 ile yakalıyor.
 
 ## Kullanım
 

@@ -22,3 +22,4 @@ models/berturk/
 
 # HF Space kopyası (ayrı repoya yüklenir)
 hf_space/
+hf_dataset/
