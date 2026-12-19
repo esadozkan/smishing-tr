@@ -1,4 +1,4 @@
-"""Değerlendirme: sınıf bazında P/R/F1, confusion matrix, gerçek-veri alt kümesi, hata analizi."""
+"""Modelin başarısını ölçer: ne kadarını doğru yakaladı, nerede yanıldı, hangi mesajları kaçırdı."""
 from __future__ import annotations
 
 import json
@@ -20,8 +20,9 @@ def evaluate(model=None, split: str = "test", name: str = "baseline") -> dict:
     model = model or load()
     X, y, rows = load_split(split)
     proba = model.predict_proba(X)[:, 1]
-    pred = (proba >= 0.5).astype(int)
-    out = {"model": name, "split": split, "all": _report(y, pred)}
+    thr = getattr(model, "threshold_", 0.5)
+    pred = (proba >= thr).astype(int)
+    out = {"model": name, "split": split, "threshold": thr, "all": _report(y, pred)}
 
     real = np.array([r["source"] != "sentetik" for r in rows])
     if real.any() and len(set(y[real])) > 1:

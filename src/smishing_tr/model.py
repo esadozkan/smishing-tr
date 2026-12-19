@@ -1,4 +1,6 @@
-"""Baseline: TF-IDF (kelime + karakter) + Logistic Regression. Açıklanabilir."""
+"""Temel model: mesajdaki kelimelere ve harf gruplarına bakan basit, hızlı bir sınıflandırıcı.
+
+Hangi kelimenin kararı etkilediğini de gösterebilir."""
 from __future__ import annotations
 
 import re
@@ -24,7 +26,7 @@ def _prep(text: str) -> str:
 
 
 def _tokenize(text: str) -> list[str]:
-    # placeholder'lar (<URL>, <TELEFON>) küçük harfe çevrilmeden önce korunur
+    # <URL>, <TELEFON> gibi etiketler küçük harfe çevrilip bozulmasın diye korunur
     return _TOKEN.findall(text.replace("<url>", "<URL>").replace("<telefon>", "<TELEFON>")
                           .replace("<iban>", "<IBAN>").replace("<ad>", "<AD>")
                           .replace("<eposta>", "<EPOSTA>").replace("<tckn>", "<TCKN>"))
@@ -49,9 +51,26 @@ def load_split(name: str) -> tuple[list[str], np.ndarray, list[dict]]:
 def train(path: Path = MODEL_PATH) -> Pipeline:
     X, y, _ = load_split("train")
     model = build_model().fit(X, y)
+    model.threshold_ = tune_threshold(model)
     path.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(model, path)
     return model
+
+
+def tune_threshold(model: Pipeline, beta: float = 1.5) -> float:
+    """Model "yüzde kaçtan sonra dolandırıcılık desin?" sorusunun cevabını seçer.
+
+    Dolandırıcılığı kaçırmamak, yanlış alarmdan daha önemli sayılır."""
+    from sklearn.metrics import fbeta_score
+
+    p = C.PROCESSED / "val.jsonl"
+    if not p.exists():
+        return 0.5
+    Xv, yv, _ = load_split("val")
+    proba = model.predict_proba(Xv)[:, 1]
+    grid = np.arange(0.2, 0.71, 0.02)
+    scores = [fbeta_score(yv, (proba >= t).astype(int), beta=beta, zero_division=0) for t in grid]
+    return float(round(grid[int(np.argmax(scores))], 2))
 
 
 def load(path: Path = MODEL_PATH) -> Pipeline:
@@ -59,7 +78,7 @@ def load(path: Path = MODEL_PATH) -> Pipeline:
 
 
 def explain(model: Pipeline, text: str, top_k: int = 8) -> list[tuple[str, float]]:
-    """Mesajdaki hangi kelimelerin smishing kararına ne kadar katkı verdiğini döndürür."""
+    """Mesajdaki hangi kelimenin kararı ne kadar etkilediğini döndürür."""
     word_vec: TfidfVectorizer = model.named_steps["feats"].transformer_list[0][1]
     coefs = model.named_steps["clf"].coef_[0][: len(word_vec.vocabulary_)]
     x = word_vec.transform([text]).toarray()[0]
@@ -70,10 +89,11 @@ def explain(model: Pipeline, text: str, top_k: int = 8) -> list[tuple[str, float
     return [(str(vocab[i]), float(contrib[i])) for i in order]
 
 
-def predict(model: Pipeline, text: str, threshold: float = 0.5) -> dict:
+def predict(model: Pipeline, text: str, threshold: float | None = None) -> dict:
     from .anonymize import anonymize
 
     clean = anonymize(text)
     p = float(model.predict_proba([clean])[0][1])
+    threshold = threshold if threshold is not None else getattr(model, "threshold_", 0.5)
     return {"label": "smishing" if p >= threshold else "normal", "smishing_prob": round(p, 4),
             "explanation": explain(model, clean)}

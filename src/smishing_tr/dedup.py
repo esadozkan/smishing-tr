@@ -1,4 +1,4 @@
-"""Birebir ve yakın kopya temizliği + sızıntısız gruplama."""
+"""Aynı ya da çok benzer mesajları bulur."""
 from __future__ import annotations
 
 import numpy as np
@@ -7,9 +7,10 @@ from sklearn.neighbors import NearestNeighbors
 
 
 def near_duplicate_groups(texts: list[str], threshold: float = 0.85) -> np.ndarray:
-    """Her metne bir grup id'si verir; birbirine çok benzeyen metinler aynı grupta olur.
+    """Birbirine çok benzeyen mesajlara aynı grup numarasını verir.
 
-    Train/val/test ayrımı bu gruplara göre yapılır ki benzer mesajlar iki sete dağılmasın.
+    Veri bölünürken aynı gruptakiler hep aynı tarafa düşer. Böylece model testte,
+    eğitimde gördüğü mesajın neredeyse aynısıyla sınanmaz (yoksa skor şişiyor).
     """
     n = len(texts)
     if n == 0:

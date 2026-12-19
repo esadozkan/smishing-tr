@@ -1,6 +1,6 @@
-"""BERTurk ince ayarı (opsiyonel bağımlılıklar: torch, transformers, datasets).
+"""BERTurk modelini bizim verimizle eğitir (Türkçe için önceden eğitilmiş büyük bir dil modelidir).
 
-GPU önerilir (Colab / Kaggle ücretsiz GPU yeterli). CPU'da ~2-3 bin örnekle de çalışır, sadece yavaştır.
+Ekran kartı (GPU) önerilir; Colab'ın ücretsiz GPU'su yeter. Normal işlemcide de çalışır ama yavaştır.
 """
 from __future__ import annotations
 

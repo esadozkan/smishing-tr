@@ -1,6 +1,6 @@
-"""Tek bir SMS'i sınıflandır.
+"""Bir SMS'in dolandırıcılık olup olmadığını söyler.
 
-    python infer.py "PTT: Gönderiniz adres eksikliği nedeniyle bekletiliyor: ptt-takip.xyz"
+    python infer.py "e-Devlet: Adınıza 2.450 TL tazminat tanımlanmıştır: bit.ly/xyz"
 """
 import json
 import sys

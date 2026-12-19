@@ -1,4 +1,4 @@
-"""Kaynaktan bağımsız, nazik (robots.txt + gecikme + cache) scraper altyapısı."""
+"""Siteleri yormadan sayfa indiren yardımcı: sitenin izin verdiği sayfalara girer, istekler arasında bekler, indirdiğini diske kaydeder."""
 from __future__ import annotations
 
 import hashlib
@@ -29,9 +29,11 @@ class RawDoc:
 
 
 class PoliteFetcher:
-    """robots.txt'e uyan, istekler arası bekleyen ve diske cache'leyen HTTP istemcisi."""
+    """Sayfa indirici. Sitenin kurallarına (robots.txt) uyar, acele etmez, aynı sayfayı iki kez indirmez."""
 
-    def __init__(self, base_url: str, cache_dir: Path, delay: float = 3.0, user_agent: str = USER_AGENT):
+    def __init__(self, base_url: str, cache_dir: Path, delay: float = 3.0, user_agent: str = USER_AGENT,
+                 offline: bool = False):
+        self.offline = offline
         self.base_url = base_url.rstrip("/")
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -41,10 +43,12 @@ class PoliteFetcher:
         self._last = 0.0
         self.robots = robotparser.RobotFileParser()
         self.robots.set_url(self.base_url + "/robots.txt")
+        if offline:
+            return
         try:
             resp = self.session.get(self.base_url + "/robots.txt", timeout=20)
             self.robots.parse(resp.text.splitlines())
-        except requests.RequestException as e:  # robots okunamazsa hiçbir şey çekme
+        except requests.RequestException as e:  # sitenin kuralları okunamazsa hiçbir şey indirme
             raise RuntimeError(f"robots.txt okunamadı, toplama durduruldu: {e}") from e
 
     def allowed(self, url: str) -> bool:
@@ -61,10 +65,12 @@ class PoliteFetcher:
         cp = self._cache_path(url)
         if use_cache and cp.exists():
             return cp.read_text(encoding="utf-8")
+        if self.offline:
+            return None
         if not self.allowed(url):
             log.info("robots.txt izin vermiyor, atlandı: %s", url)
             return None
-        wait = self.delay + random.uniform(0, self.delay / 2) - (time.time() - self._last)
+        wait = self.delay + random.uniform(0, 0.5) - (time.time() - self._last)
         if wait > 0:
             time.sleep(wait)
         for attempt in range(3):
@@ -85,6 +91,9 @@ class PoliteFetcher:
                 continue
             if resp.status_code == 200:
                 cp.write_text(resp.text, encoding="utf-8")
+                self.fetched = getattr(self, "fetched", 0) + 1
+                if self.fetched % 50 == 0:
+                    log.info("%d yeni sayfa indirildi (son: %s)", self.fetched, url)
                 return resp.text
             if resp.status_code in (404, 410):
                 return None

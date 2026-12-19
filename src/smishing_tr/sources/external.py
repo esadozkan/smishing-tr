@@ -1,8 +1,8 @@
-"""Dışarıdan indirilen gerçek Türkçe SMS koleksiyonları (normal sınıf için).
+"""Başka bir yerden indirilmiş gerçek Türkçe SMS dosyalarını okur (normal örnek olarak).
 
-Varsayılan: TurkishSMSCollection (Karasoy & Ballı). Dosyayı data/external/ altına koy.
-Bu koleksiyondaki "spam" mesajlar çoğunlukla reklamdır, smishing değildir;
-bu yüzden SADECE normal (ham) mesajlar alınır.
+Örnek: TurkishSMSCollection (Karasoy & Ballı). Dosyayı data/external/ klasörüne koyman yeterli.
+O koleksiyondaki "spam" mesajlar çoğunlukla reklamdır, dolandırıcılık değildir;
+bu yüzden SADECE normal mesajlar alınır.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import csv
 import io
 from pathlib import Path
 
-HAM_VALUES = {"2", "ham", "normal", "0"}  # koleksiyona göre değişebilir
+HAM_VALUES = {"2", "ham", "normal", "0"}  # dosyaya göre farklı yazılmış olabilir
 
 
 def _sniff(path: Path) -> tuple[str, str]:

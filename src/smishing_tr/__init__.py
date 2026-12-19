@@ -1,3 +1,3 @@
-"""smishing-tr: Türkçe SMS oltalama (smishing) tespiti."""
+"""smishing-tr: Türkçe dolandırıcılık SMS'lerini (smishing) tespit eder."""
 
 __version__ = "0.1.0"

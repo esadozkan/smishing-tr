@@ -1,0 +1,37 @@
+{
+  "total": 3122,
+  "train": {
+    "smishing": 1222,
+    "normal": 914
+  },
+  "val": {
+    "smishing": 289,
+    "normal": 195
+  },
+  "test": {
+    "smishing": 300,
+    "normal": 202
+  },
+  "by_source": {
+    "smishing/sikayetvar": 1611,
+    "smishing/sentetik": 200,
+    "normal/sentetik": 230,
+    "normal/sikayetvar": 1081
+  },
+  "smishing_categories": {
+    "hukuk": 1267,
+    "e-devlet": 85,
+    "kargo": 87,
+    "odul": 43,
+    "banka": 52,
+    "diger": 219,
+    "fatura": 25,
+    "vergi": 33
+  },
+  "manual_review": {
+    "reviewed": 3372,
+    "dropped": 737,
+    "flipped": 50
+  },
+  "synthetic_ratio": 0.138
+}

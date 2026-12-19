@@ -1,6 +1,6 @@
-"""PII maskeleme: telefon, IBAN, TCKN, e-posta, isim, URL.
+"""Mesajlardaki kişisel bilgileri gizler: telefon, IBAN, TC kimlik no, e-posta, isim, link.
 
-Sıra önemli: önce URL ve e-posta (içinde rakam olabilir), sonra IBAN, TCKN, telefon.
+Sıra önemli: link ve e-postaların içinde de rakam olabildiği için önce onlar, sonra IBAN, TC no ve telefon gizlenir.
 """
 from __future__ import annotations
 
@@ -18,9 +18,9 @@ PHONE_RE = re.compile(
     r"(?<![\w<])(?:\+?90[\s-]?)?\(?0?[2-5]\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)"
     r"|(?<![\w<])(?:0?850|0?444)[\s-]?\d{1,3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)"
 )
-# Şikayetvar'ın kendi maskelediği numaralar: "0546********65", "0 54*********91"
+# Şikayetvar'ın yıldızladığı numaralar: "0546********65", "0 54*********91"
 MASKED_PHONE_RE = re.compile(r"(?<![\w<])(?:\+?90\s?)?0?\s?\d{1,4}\s?\*{3,}[\d\s*]*\d")
-# Maskeli isimler: "Halit E***", "B*****", "h* B*"
+# Yıldızlanmış isimler: "Ahmet Y***", "B*****", "h* B*"
 MASKED_NAME_RE = re.compile(r"\b(?:[A-Za-zÇĞİÖŞÜçğıöşü]+\s)?[A-Za-zÇĞİÖŞÜçğıöşü]\*+(?:\s[A-Za-zÇĞİÖŞÜçğıöşü]\*+)*")
 
 # "Sayın Ahmet Yılmaz", "Sn. AYŞE K." gibi hitaplardan sonra gelen isimler
@@ -46,7 +46,10 @@ def _is_valid_tckn(s: str) -> bool:
 
 def url_domain(url: str) -> str:
     u = url if url.lower().startswith(("http://", "https://")) else "http://" + url
-    host = (urlparse(u).hostname or "").lower()
+    try:
+        host = (urlparse(u).hostname or "").lower()
+    except ValueError:  # düzgün olmayan link (ör. "[link]")
+        return ""
     return host[4:] if host.startswith("www.") else host
 
 
@@ -76,7 +79,7 @@ def url_features(text: str) -> dict:
     }
 
 
-# Yayın öncesi son kontrol: maskelenmemiş PII kaldı mı?
+# Yayınlamadan önce son kontrol: gizlenmemiş kişisel bilgi kaldı mı?
 _LEAK_CHECKS = {
     "telefon": PHONE_RE,
     "iban": IBAN_RE,

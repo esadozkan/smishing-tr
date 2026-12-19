@@ -16,3 +16,9 @@ models/berturk/
 
 # arşiv dosyaları
 *.tgz
+
+# IDE
+.idea/
+
+# HF Space kopyası (ayrı repoya yüklenir)
+hf_space/

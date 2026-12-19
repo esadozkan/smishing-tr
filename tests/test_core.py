@@ -28,8 +28,8 @@ def test_anonymize_pii():
 
 
 def test_anonymize_site_masked():
-    out = anonymize("0546********65 numaradan Sn. Halit E*** tarafınıza")
-    assert "<TELEFON>" in out and "Halit" not in out
+    out = anonymize("0546********65 numaradan Sn. Ahmet Y*** tarafınıza")
+    assert "<TELEFON>" in out and "Ahmet" not in out
 
 
 def test_invalid_tckn_kept():

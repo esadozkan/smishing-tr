@@ -1,7 +1,7 @@
-"""Şablon tabanlı (sentetik) SMS üretimi.
+"""Hazır kalıplardan örnek SMS üretir (gerçek veride az olan türler için).
 
-Sentetik veri ayrı `source="sentetik"` etiketiyle tutulur ve dataset card'da oranı yazılır.
-Normal sınıfta özellikle "zor" örnekler var: linkli gerçek banka/kargo bildirimleri.
+Bunlar `source="sentetik"` diye ayrı işaretlenir ve oranları veri kartında yazar.
+Normal örneklerde özellikle kafa karıştırıcı olanlar var: link içeren gerçek banka/kargo mesajları gibi.
 """
 from __future__ import annotations
 

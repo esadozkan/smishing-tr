@@ -1,6 +1,7 @@
-"""Uçtan uca veri hattı: topla -> ayıkla -> temizle/anonimleştir -> birleştir -> böl."""
+"""Veri setinin baştan sona hazırlanışı: indir, SMS'i çıkar, temizle, kişisel bilgileri gizle, böl."""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import random
@@ -23,41 +24,112 @@ log = logging.getLogger(__name__)
 
 RAW_DOCS = C.RAW / "sikayetvar_docs.jsonl"
 EXTRACTED = C.INTERIM / "smishing_extracted.jsonl"
+DECISIONS = C.DATA / "review" / "decisions.json"
 
-# Şikayet sahibinin mesajı sahte/dolandırıcı bulduğunu gösteren işaretler.
-# Bunlar yoksa (ör. gerçek bir doğrulama kodundan şikayet) örnek smishing sayılmaz.
-FRAUD_HINTS = ["sahte", "dolandır", "oltalama", "phishing", "şüpheli", "gerçek değil", "asılsız",
-               "yanıltıcı", "ilgisi yok", "ilgisi olmadığı", "kandır", "tuzak", "siber", "suç duyurusu",
-               "dikkat edin", "tıklamayın", "linke tıkla", "bilgilerimi gir"]
+# Şikayetçinin mesajı sahte bulduğunu açıkça gösteren kelimeler.
+FRAUD_HINTS = ["sahte sms", "sahte mesaj", "sahte link", "dolandır", "oltalama", "phishing",
+               "kimlik avı", "taklit", "taklid", "gerçek olmayan", "korkut", "hukuk bürosu",
+               "avukatlık bürosu", "arabulucu", "gerçek değil", "asılsız", "ilgisi yok", "ilgisi olmadığı",
+               "kandır", "tuzak", "suç duyurusu", "tıklamayın", "bilgilerimi gir", "şüpheli sms",
+               "şüpheli mesaj", "şüpheli link", "sahte site", "sahte hukuk", "sahte icra", "sahte e-devlet"]
+# Bunlardan biri bile geçiyorsa mesaj "normal" sayılmaz (emin olunamayanlar atılır).
+WEAK_FRAUD_HINTS = FRAUD_HINTS + ["sahte", "şüpheli", "izinsiz", "tanımadığım", "bilmediğim numara"]
 
 
-def scrape(max_pages: int = 20, delay: float = 3.0) -> int:
+# Tamamı SMS dolandırıcılığı olan sayfalar (diğer dolandırıcılık sayfalarında telefon, site, ilan dolandırıcılığı da var)
+SMS_SCAM_SEEDS = {"/dava-icra-sms-dolandiriciligi", "/sahte-sms", "/sahte-mesaj", "/sahte-kargo", "/sahte-e-devlet",
+                  "/sahte-link", "/dolandirici/mesaj", "/dolandirici/link", "/kargo-sms-dolandiriciligi",
+                  "/kripto-para-sms-dolandiriciligi"}
+
+NOT_SMISHING_TITLE = ["sahte teslimat", "sahte kayıt", "sahte dağıtım", "sahte evde yok", "sahte bildirim",
+                      "sahte ürün", "sahte teslim", "sahte şube", "sahte adres"]
+
+SMS_WORDS = ["sms", "mesaj", "ileti", "kısa mesaj"]
+
+
+def _doc_label(doc: dict) -> str | None:
+    """Şikayetteki SMS dolandırıcılık mı, firmanın kendi gerçek mesajı mı, yoksa belli değil mi, ona karar verir."""
+    low = tr_lower(doc.get("title", "") + " " + doc["body"])
+    meta = doc.get("meta", {})
+    if not any(w in low for w in SMS_WORDS):
+        return None  # SMS'ten bahsetmiyor (ör. sahte site, telefon araması)
+    seed = meta.get("seed") or ""
+    title = tr_lower(doc.get("title", ""))
+    if meta.get("scam_page") and seed in SMS_SCAM_SEEDS:
+        return "smishing"
+    if meta.get("scam_page"):
+        # genel dolandırıcılık sayfası: sadece başlıkta SMS/mesaj geçiyorsa al
+        return "smishing" if any(w in title for w in ("sms", "mesaj", "link")) else None
+    # Firma sayfalarında "dolandırıcı" kelimesi çoğu zaman firmaya kızgınlıktan yazılır;
+    # bu yüzden dolandırıcılık kararı sadece BAŞLIĞA bakılarak verilir.
+    if any(h in title for h in FRAUD_HINTS) and not any(h in title for h in NOT_SMISHING_TITLE):
+        return "smishing"
+    if any(h in low for h in FRAUD_HINTS):
+        return None  # yazıda şüphe var ama başlıkta yok: emin değiliz, atla
+    if not any(h in low for h in WEAK_FRAUD_HINTS):
+        return "normal"  # firmanın kendi gerçek SMS'i (ör. "adreste bulunamadınız" bildirimi)
+    return None
+
+
+def scrape(max_pages: int = 30, delay: float = 2.5, offline: bool = False) -> int:
+    """Şikayetvar'dan şikayetleri indirir. offline=True ise internete çıkmaz, daha önce indirilenleri kullanır."""
     from .scrapers.sikayetvar import SikayetvarSource
 
-    src = SikayetvarSource(C.RAW / "sikayetvar_html", max_pages=max_pages, delay=delay)
-    n = write_jsonl(RAW_DOCS, (asdict(d) for d in src.iter_docs()))
+    src = SikayetvarSource(C.RAW / "sikayetvar_html", max_pages=max_pages, delay=delay, offline=offline)
+    n = write_jsonl(RAW_DOCS if not offline else RAW_DOCS.with_name("sikayetvar_docs_cache.jsonl"),
+                    (asdict(d) for d in src.iter_docs()))
     log.info("%d şikayet kaydedildi -> %s", n, RAW_DOCS)
     return n
 
 
 def extract() -> int:
-    if not RAW_DOCS.exists():
+    cache_docs = RAW_DOCS.with_name("sikayetvar_docs_cache.jsonl")
+    src_docs = RAW_DOCS
+    if cache_docs.exists() and (not RAW_DOCS.exists() or cache_docs.stat().st_size > RAW_DOCS.stat().st_size):
+        src_docs = cache_docs  # indirme hâlâ sürüyorsa hangisi daha doluysa onu kullan
+    if not src_docs.exists():
         log.warning("Ham veri yok (%s). Önce `python run.py scrape` çalıştır.", RAW_DOCS)
         return 0
     rows, total = [], 0
-    for doc in read_jsonl(RAW_DOCS):
+    for doc in read_jsonl(src_docs):
         total += 1
-        low = tr_lower(doc.get("title", "") + " " + doc["body"])
-        if not any(h in low for h in FRAUD_HINTS):
+        label = _doc_label(doc)
+        if label is None:
             continue
-        cand = extract_sms(doc["body"])
+        cand = extract_sms(doc["body"], require_context=True, sms_context=(label == "smishing"))
         if cand is None:
-            continue  # ayıklanamayan örnek elenir, uydurulmaz
-        rows.append({"text": cand.text, "label": "smishing", "source": "sikayetvar",
+            continue  # SMS bulunamadıysa bu şikayet atlanır
+        rows.append({"text": cand.text, "label": label, "source": "sikayetvar",
                      "method": cand.method, "score": round(cand.score, 2)})
     write_jsonl(EXTRACTED, rows)
-    log.info("%d şikayetten %d SMS ayıklandı (%.0f%%)", total, len(rows), 100 * len(rows) / max(total, 1))
+    from collections import Counter as _C
+    log.info("%d şikayetten %d SMS ayıklandı (%.0f%%): %s", total, len(rows),
+             100 * len(rows) / max(total, 1), dict(_C(r["label"] for r in rows)))
     return len(rows)
+
+
+def _h(text: str) -> str:
+    return hashlib.md5(text.encode("utf-8")).hexdigest()[:12]
+
+
+def _apply_review(rows: list[dict]) -> tuple[list[dict], dict]:
+    """Tek tek yapılan kontrolün sonucunu uygular: SMS olmayanları atar, yanlış etiketlileri düzeltir."""
+    if not DECISIONS.exists():
+        return rows, {}
+    d = json.loads(DECISIONS.read_text(encoding="utf-8"))
+    drop, flip = set(d.get("drop", [])), set(d.get("flip", []))
+    out, n_drop, n_flip = [], 0, 0
+    for r in rows:
+        keys = {_h(r["text"]), _h(normalize(anonymize(r["text"]), lower=False))}
+        if keys & drop:
+            n_drop += 1
+            continue
+        if keys & flip:
+            r = {**r, "label": "normal" if r["label"] == "smishing" else "smishing", "flipped": True}
+            n_flip += 1
+        out.append(r)
+    log.info("Kontrol kararları: %d satır atıldı, %d etiket düzeltildi", n_drop, n_flip)
+    return out, {"reviewed": d.get("reviewed"), "dropped": n_drop, "flipped": n_flip}
 
 
 def _load_external() -> list[dict]:
@@ -85,23 +157,30 @@ def _finalize(r: dict) -> dict | None:
     return out
 
 
-def build(min_per_class: int = 600, max_synthetic_ratio: float = 0.5, seed: int = C.SEED) -> dict:
-    smish = list(read_jsonl(EXTRACTED)) if EXTRACTED.exists() else []
-    normal = _load_external()
+def build(min_per_class: int = 600, max_synthetic_ratio: float = 0.5, synthetic_per_class: int = 300,
+          seed: int = C.SEED) -> dict:
+    scraped = list(read_jsonl(EXTRACTED)) if EXTRACTED.exists() else []
+    scraped, review_info = _apply_review(scraped)
+    smish = [r for r in scraped if r["label"] == "smishing"]
+    normal = [r for r in scraped if r["label"] == "normal"] + _load_external()
 
-    # Eksik kalan kısım şablonla tamamlanır; ama sınıf başına sentetik oran sınırlı tutulur.
+    # Gerçek veri azsa şablon mesajlarla tamamlanır, ama şablonların oranı sınırlı tutulur.
     def fill(real: list[dict], label: str) -> int:
         need = max(0, min_per_class - len(real))
         cap = int(max_synthetic_ratio / (1 - max_synthetic_ratio) * len(real)) if real else min_per_class
         return min(need, cap) if real else need
 
     n_norm_syn, n_smi_syn = fill(normal, "normal"), fill(smish, "smishing")
+    # Gerçek veride az bulunan türler (doğrulama kodu, linkli kargo/banka mesajları) için biraz şablon eklenir.
+    # Bunlar "sentetik" diye işaretlenir; sonuçlarda sadece gerçek mesajlardaki başarı da ayrıca gösterilir.
+    n_norm_syn = max(n_norm_syn, synthetic_per_class)
+    n_smi_syn = max(n_smi_syn, synthetic_per_class)
     syn = templates.generate(n_norm_syn, n_smi_syn, seed=seed)
 
     rows = [x for x in (_finalize(r) for r in smish + normal + syn) if x]
     rows = drop_exact_duplicates(rows)
 
-    # sınıf dengesi: büyük sınıfı küçük sınıfın 1.5 katına indir
+    # iki sınıf arasında fark çok olmasın: büyük olan, küçüğün en fazla 1,5 katı olsun
     rnd = random.Random(seed)
     by = {lab: [r for r in rows if r["label"] == lab] for lab in ("smishing", "normal")}
     lim = int(1.5 * min(len(v) for v in by.values())) if all(by.values()) else None
@@ -126,14 +205,11 @@ def build(min_per_class: int = 600, max_synthetic_ratio: float = 0.5, seed: int 
         stats[name] = dict(Counter(r["label"] for r in part))
     stats["by_source"] = dict(Counter(f'{r["label"]}/{r["source"].split(":")[0]}' for r in rows))
     stats["smishing_categories"] = dict(Counter(r["category"] for r in rows if r["label"] == "smishing"))
+    if review_info:
+        stats["manual_review"] = review_info
     stats["synthetic_ratio"] = round(sum(r["source"] == "sentetik" for r in rows) / max(len(rows), 1), 3)
     (C.PROCESSED / "stats.json").write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # elle kontrol için rastgele örneklem (etiket hata oranı dataset card'a yazılır)
-    review = [r for r in rows if r["source"] != "sentetik"]
-    rnd.shuffle(review)
-    write_jsonl(C.INTERIM / "manual_review_sample.jsonl",
-                ({**r, "dogru_mu": None} for r in review[:100]))
     log.info("Veri seti hazır: %s", json.dumps(stats, ensure_ascii=False))
     return stats
 

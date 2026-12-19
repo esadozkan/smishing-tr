@@ -10,14 +10,20 @@ def read_jsonl(path: str | Path) -> Iterator[dict]:
         for line in f:
             line = line.strip()
             if line:
-                yield json.loads(line)
+                try:
+                    yield json.loads(line)
+                except json.JSONDecodeError:
+                    continue  # dosya hâlâ yazılıyorsa son satır yarım olabilir, atla
 
 
 def write_jsonl(path: str | Path, rows: Iterable[dict]) -> int:
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
     n = 0
-    with open(path, "w", encoding="utf-8") as f:
+    with open(tmp, "w", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
             n += 1
+    tmp.replace(path)  # önce geçici dosyaya yaz, bitince asıl dosyanın yerine koy (yarım dosya kalmasın)
     return n

@@ -19,7 +19,7 @@ body:
     id: kategori
     attributes:
       label: Tür
-      options: [kargo, e-devlet, banka, vergi, ödül/hediye, fatura, diğer]
+      options: [hukuk/icra/e-tebligat, kargo, e-devlet, banka, vergi, ödül/hediye, fatura, diğer]
   - type: input
     id: tarih
     attributes:

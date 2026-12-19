@@ -1,6 +1,6 @@
-"""Hugging Face Space demosu (Gradio).
+"""Hugging Face'teki canlı demo sayfası.
 
-Yerelde: pip install gradio && python app.py
+Kendi bilgisayarında açmak için: pip install gradio && python app.py
 """
 import sys
 from pathlib import Path
@@ -52,7 +52,7 @@ with gr.Blocks(title="Türkçe Smishing Dedektörü") as demo:
     btn.click(classify, inp, [probs, hl, verdict])
     inp.submit(classify, inp, [probs, hl, verdict])
     gr.Markdown("⚠️ Bu bir araştırma prototipidir; kesin karar için resmi kanalları kontrol et. "
-                "Kaynak kod ve veri seti: GitHub `smishing-tr`.")
+                "Kaynak kod ve veri seti: [github.com/esadozkan/smishing-tr](https://github.com/esadozkan/smishing-tr)")
 
 if __name__ == "__main__":
     demo.launch()
